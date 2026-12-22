@@ -1,0 +1,23 @@
+# Environment & secrets (never commit!)
+.env
+.env.*
+!.env.example
+
+# Python virtualenvs & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / Vite frontend
+web/node_modules/
+web/dist/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
