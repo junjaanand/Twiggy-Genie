@@ -1,64 +1,165 @@
 import { useEffect, useState } from "react";
+import { getCart, getProfile, healthCheck, logout } from "./api";
+import AuthScreen from "./components/AuthScreen";
+import ChatScreen from "./components/ChatScreen";
+import OrdersScreen from "./components/OrdersScreen";
+import ProfileScreen from "./components/ProfileScreen";
+import type { Cart, Profile } from "./types";
+
+const EMPTY_CART: Cart = {
+  restaurant: null,
+  items: [],
+  total: 0,
+  eta_minutes: 0,
+  warnings: [],
+  cart_hash: "",
+  checked_constraints: { diet: "veg", allergens: [], budget: 500 },
+};
 
 export default function App() {
-  const [status, setStatus] = useState<"waking" | "online" | "error">("waking");
+  const [booting, setBooting] = useState(true);
+  const [serverWaking, setServerWaking] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [cart, setCart] = useState<Cart>(EMPTY_CART);
+  const [tab, setTab] = useState<"chat" | "orders" | "profile">("chat");
 
   useEffect(() => {
-    fetch("/health")
-      .then((res) => (res.ok ? setStatus("online") : setStatus("error")))
-      .catch(() => setStatus("error"));
+    let active = true;
+    const wakeTimer = setTimeout(() => {
+      if (active) setServerWaking(true);
+    }, 900);
+
+    (async () => {
+      await healthCheck();
+      try {
+        const prof = await getProfile();
+        if (!active) return;
+        setProfile(prof);
+        const c = await getCart();
+        if (active) setCart(c);
+      } catch {
+        if (active) setProfile(null);
+      } finally {
+        clearTimeout(wakeTimer);
+        if (active) {
+          setServerWaking(false);
+          setBooting(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      clearTimeout(wakeTimer);
+    };
   }, []);
 
-  return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      <header className="border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <span className="font-semibold text-lg tracking-tight text-slate-900">
-            Twiggy Genie
-          </span>
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-            MCP + Commerce API
-          </span>
+  async function handleSignedIn(prof: Profile) {
+    setProfile(prof);
+    setTab("chat");
+    try {
+      setCart(await getCart());
+    } catch {
+      setCart(EMPTY_CART);
+    }
+  }
+
+  async function handleLogout() {
+    await logout().catch(() => {});
+    setProfile(null);
+    setCart(EMPTY_CART);
+  }
+
+  if (booting) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
+        <div className="rounded-xl border border-slate-200 bg-white px-6 py-5 shadow-xs text-center max-w-sm">
+          <div className="text-base font-semibold text-slate-900">Twiggy Genie</div>
+          <p className="text-xs text-slate-500 mt-1.5">
+            {serverWaking
+              ? "Server is waking up — connecting to Neon Postgres..."
+              : "Loading your profile and safety rules..."}
+          </p>
         </div>
-        <span
-          className={`text-xs font-medium px-2.5 py-1 rounded-full ${
-            status === "online"
-              ? "bg-emerald-50 text-emerald-700"
-              : status === "waking"
-                ? "bg-amber-50 text-amber-700"
-                : "bg-rose-50 text-rose-700"
-          }`}
-        >
-          {status === "online"
-            ? "Server online"
-            : status === "waking"
-              ? "Waking up server..."
-              : "Health check failed"}
-        </span>
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return <AuthScreen onSuccess={handleSignedIn} />;
+  }
+
+  const allergenSummary =
+    profile.allergens.length > 0
+      ? `No ${profile.allergens.join(", ")}`
+      : "No allergens";
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      <header className="border-b border-slate-200 bg-white px-4 py-3">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-bold text-base tracking-tight text-slate-900">
+              Twiggy Genie
+            </span>
+            <span className="text-xs text-slate-500">
+              {profile.city} · {profile.diet} · {allergenSummary} · Budget ₹{profile.budget}
+            </span>
+          </div>
+
+          <nav className="flex items-center gap-1.5 text-xs font-medium">
+            {(["chat", "orders", "profile"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={`px-3 py-1.5 rounded-lg capitalize cursor-pointer ${
+                  tab === t
+                    ? "bg-indigo-50 text-indigo-700"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-3 py-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+            >
+              Sign out
+            </button>
+          </nav>
+        </div>
       </header>
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-6 py-12">
-        <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-          <h1 className="text-2xl font-semibold text-slate-900 mb-2">
-            Twiggy Genie is live
-          </h1>
-          <p className="text-slate-600 text-sm leading-relaxed mb-6">
-            Backend skeleton and token-protected Streamable HTTP MCP server are
-            running at <code className="bg-slate-100 px-1.5 py-0.5 rounded">/mcp</code>.
-            Full chat, live cart, and order tracking UI arrive in Day 2.
-          </p>
-          <div className="grid sm:grid-cols-2 gap-4 text-sm">
-            <div className="rounded-lg border border-slate-200 p-4">
-              <div className="font-medium text-slate-900 mb-1">Health Endpoint</div>
-              <code className="text-xs text-slate-600">GET /health</code>
-            </div>
-            <div className="rounded-lg border border-slate-200 p-4">
-              <div className="font-medium text-slate-900 mb-1">MCP Endpoint</div>
-              <code className="text-xs text-slate-600">POST /mcp (Bearer token)</code>
-            </div>
-          </div>
-        </div>
-      </main>
+      {tab === "chat" && (
+        <ChatScreen
+          cart={cart}
+          onCartChange={setCart}
+        />
+      )}
+      {tab === "orders" && (
+        <OrdersScreen
+          onReordered={(newCart) => {
+            setCart(newCart);
+            setTab("chat");
+          }}
+        />
+      )}
+      {tab === "profile" && (
+        <ProfileScreen
+          profile={profile}
+          onUpdate={async (updated) => {
+            setProfile(updated);
+            try {
+              setCart(await getCart());
+            } catch {
+              // ignore
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
