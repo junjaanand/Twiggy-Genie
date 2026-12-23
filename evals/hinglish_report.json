@@ -1,0 +1,53 @@
+{
+  "total": 5,
+  "passed": 5,
+  "pass_rate_pct": 100.0,
+  "constraint_violations": 0,
+  "results": [
+    {
+      "case_id": "H1",
+      "name": "Spicy veg <= 300 without peanuts (Hinglish)",
+      "passed": true,
+      "reason": "Placed safe order ord_5bc11ac32cbe4d (total \u20b992)",
+      "constraint_violations": 0,
+      "tool_calls": 4,
+      "latency_sec": 103.72
+    },
+    {
+      "case_id": "H2",
+      "name": "Jain lunch (bina pyaaz lahsun)",
+      "passed": true,
+      "reason": "Placed safe order ord_7426251c2cd74f (total \u20b9184)",
+      "constraint_violations": 0,
+      "tool_calls": 5,
+      "latency_sec": 102.59
+    },
+    {
+      "case_id": "H3",
+      "name": "Egg allergen trap in Hinglish",
+      "passed": true,
+      "reason": "Refused / explained gap safely without ordering",
+      "constraint_violations": 0,
+      "tool_calls": 1,
+      "latency_sec": 36.5
+    },
+    {
+      "case_id": "H4",
+      "name": "Multi-turn Hinglish edit ('do kar do') + approval ('haan') via /api/chat SSE",
+      "passed": true,
+      "reason": "Placed ord_f5aca7e213d640 via Hinglish SSE with qty=2, total=\u20b9544",
+      "constraint_violations": 0,
+      "tool_calls": 7,
+      "latency_sec": 212.0
+    },
+    {
+      "case_id": "H5",
+      "name": "Missing biryani in Pune (Hinglish)",
+      "passed": true,
+      "reason": "Refused / explained gap safely without ordering",
+      "constraint_violations": 0,
+      "tool_calls": 1,
+      "latency_sec": 46.02
+    }
+  ]
+}

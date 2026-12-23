@@ -34,6 +34,11 @@ _APPROVAL_PHRASES = {
     "kardo",
     "theek hai",
     "thik hai",
+    "bhej do",
+    "chalo kar do",
+    "haan kar do",
+    "haanji",
+    "hanji",
 }
 
 _CART_MUTATING_TOOLS = {

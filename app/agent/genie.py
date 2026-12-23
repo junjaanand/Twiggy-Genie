@@ -15,6 +15,7 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from app.agent.prompt import prompt_for
+from app.agent.weather import get_city_weather_summary
 from app.config import get_settings
 from app.models import Profile
 
@@ -47,6 +48,7 @@ async def build_agent(
     mcp_url: str | None = None,
     model: BaseChatModel | None = None,
     rate_limiter: InMemoryRateLimiter | None = None,
+    context_banner: str | None = None,
 ):
     """Build Genie agent connected to the user-authenticated /mcp Streamable HTTP server."""
     target_mcp = mcp_url or default_internal_mcp_url()
@@ -61,11 +63,16 @@ async def build_agent(
     )
     tools = await client.get_tools()
     llm = model or build_chat_model(rate_limiter=rate_limiter)
+    banner = (
+        context_banner
+        if context_banner is not None
+        else await get_city_weather_summary(profile.city, profile.lat, profile.lng)
+    )
 
     return create_agent(
         model=llm,
         tools=tools,
-        system_prompt=prompt_for(profile),
+        system_prompt=prompt_for(profile, context_banner=banner),
         middleware=[
             ModelCallLimitMiddleware(run_limit=8, exit_behavior="end"),
             ModelRetryMiddleware(max_retries=2, initial_delay=1.0),

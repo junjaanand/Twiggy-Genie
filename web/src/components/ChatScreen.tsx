@@ -59,10 +59,14 @@ export default function ChatScreen({ cart, onCartChange }: ChatScreenProps) {
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [listening, setListening] = useState(false);
+  const [speakReplies, setSpeakReplies] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const speakRepliesRef = useRef(false);
   const speechAvailable = Boolean(getSpeechConstructor());
+  const ttsAvailable =
+    typeof window !== "undefined" && "speechSynthesis" in window;
 
   useEffect(() => {
     getChatState("default")
@@ -84,6 +88,35 @@ export default function ChatScreen({ cart, onCartChange }: ChatScreenProps) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, confirmCard, streaming]);
+
+  useEffect(() => {
+    speakRepliesRef.current = speakReplies;
+    if (!speakReplies && ttsAvailable) {
+      window.speechSynthesis.cancel();
+    }
+  }, [speakReplies, ttsAvailable]);
+
+  useEffect(() => {
+    return () => {
+      if (ttsAvailable) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [ttsAvailable]);
+
+  function speakText(text: string) {
+    if (!ttsAvailable || !speakRepliesRef.current) return;
+    const cleaned = text.replace(/[*_`#]/g, "").trim();
+    if (!cleaned) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(cleaned);
+    utterance.lang = "en-IN";
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function toggleSpeak() {
+    setSpeakReplies((prev) => !prev);
+  }
 
   // Live order tracking via browser EventSource SSE (/api/orders/{id}/events), updating both panel & chat.
   const lastAnnouncedStatusRef = useRef<string | null>(null);
@@ -151,12 +184,14 @@ export default function ChatScreen({ cart, onCartChange }: ChatScreenProps) {
       { id: assistantId, role: "assistant", text: "", toolCalls: [] },
     ]);
     setStreaming(true);
+    let fullReplyText = "";
 
     try {
       await streamChat(
         { chat_id: "default", message: payload.message, action: payload.action },
         {
           onToken: (chunk) => {
+            fullReplyText += chunk;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId ? { ...m, text: m.text + chunk } : m
@@ -236,6 +271,9 @@ export default function ChatScreen({ cart, onCartChange }: ChatScreenProps) {
           onDone: (done) => {
             if (!done.interrupted && done.order_id) {
               setConfirmCard(null);
+            }
+            if (fullReplyText.trim()) {
+              speakText(fullReplyText);
             }
           },
         }
@@ -534,6 +572,20 @@ export default function ChatScreen({ cart, onCartChange }: ChatScreenProps) {
                 }`}
               >
                 {listening ? "Listening..." : "Mic"}
+              </button>
+            )}
+            {ttsAvailable && (
+              <button
+                type="button"
+                onClick={toggleSpeak}
+                title="Read Genie replies aloud"
+                className={`rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer ${
+                  speakReplies
+                    ? "border-indigo-500 bg-indigo-50 text-indigo-700"
+                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {speakReplies ? "Speak On" : "Speak"}
               </button>
             )}
             <button
