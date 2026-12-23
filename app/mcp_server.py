@@ -8,11 +8,13 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
+from app.auth_utils import resolve_user_by_token
 from app.config import get_settings
+from app.db import get_session_factory
 
 
 class BearerTokenVerifier(TokenVerifier):
-    """Validates MCP bearer tokens and binds user identity to the request context."""
+    """Validates MCP bearer tokens against Postgres tokens (or DEV_MCP_TOKEN if set)."""
 
     async def verify_token(self, token: str) -> AccessToken | None:
         settings = get_settings()
@@ -23,7 +25,21 @@ class BearerTokenVerifier(TokenVerifier):
                 scopes=["mcp"],
                 claims={"kind": "dev"},
             )
-        return None
+        if not settings.database_url:
+            return None
+
+        factory = get_session_factory()
+        async with factory() as db:
+            resolved = await resolve_user_by_token(db, token)
+        if resolved is None:
+            return None
+        user, token_row = resolved
+        return AccessToken(
+            token=token,
+            client_id=user.id,
+            scopes=["mcp"],
+            claims={"kind": token_row.kind, "city": user.profile.city},
+        )
 
 
 def create_mcp_server() -> FastMCP:
@@ -58,4 +74,3 @@ def create_mcp_server() -> FastMCP:
         return {"status": "ok", "user_id": user_id}
 
     return mcp
-

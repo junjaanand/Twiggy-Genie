@@ -26,6 +26,7 @@ def live_server(monkeypatch: pytest.MonkeyPatch):
     """Run an isolated FastAPI + MCP instance on an ephemeral local port."""
     token = f"test-token-{secrets.token_urlsafe(12)}"
     monkeypatch.setenv("DEV_MCP_TOKEN", token)
+    monkeypatch.setenv("DATABASE_URL", "")
     get_settings.cache_clear()
 
     port = _free_port()

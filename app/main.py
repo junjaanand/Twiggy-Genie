@@ -8,6 +8,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.routing import Route
 
+from app.api.auth import router as auth_router
+from app.api.eval_token import router as eval_token_router
+from app.api.profile import router as profile_router
+from app.db import dispose_engine
 from app.mcp_server import create_mcp_server
 
 WEB_DIST_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
@@ -20,8 +24,11 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        async with mcp_server.session_manager.run():
-            yield
+        try:
+            async with mcp_server.session_manager.run():
+                yield
+        finally:
+            await dispose_engine()
 
     application = FastAPI(
         title="Twiggy Genie",
@@ -33,6 +40,10 @@ def create_app() -> FastAPI:
     async def health() -> dict[str, str]:
         """Keep-alive and readiness probe endpoint."""
         return {"status": "ok", "service": "twiggy-genie"}
+
+    application.include_router(auth_router)
+    application.include_router(profile_router)
+    application.include_router(eval_token_router)
 
     # Mount MCP directly on /mcp so POST /mcp never triggers a 307 redirect.
     application.router.routes.append(

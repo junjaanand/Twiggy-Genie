@@ -20,6 +20,7 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/ ./app/
+COPY seed/ ./seed/
 COPY twiggy_genie_v1/ ./twiggy_genie_v1/
 COPY --from=web-builder /build/web/dist ./web/dist
 
