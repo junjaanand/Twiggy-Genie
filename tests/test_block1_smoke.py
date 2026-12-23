@@ -106,8 +106,21 @@ def test_mcp_rejects_missing_token_and_invalid_host(live_server):
 
 
 @pytest.mark.asyncio
-async def test_mcp_streamable_http_client_calls_ping(live_server):
+async def test_mcp_streamable_http_client_lists_contract_tools(live_server):
     base_url, token = live_server
+    expected_tools = {
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "view_cart",
+        "preview_order",
+        "place_order",
+        "track_order",
+        "cancel_order",
+        "update_cart_item",
+        "add_restriction",
+        "get_past_orders",
+    }
     async with httpx.AsyncClient(
         headers={"Authorization": f"Bearer {token}"},
         timeout=10.0,
@@ -119,12 +132,8 @@ async def test_mcp_streamable_http_client_calls_ping(live_server):
             async with ClientSession(read_stream, write_stream) as session:
                 await session.initialize()
                 tools_result = await session.list_tools()
-                tool_names = [t.name for t in tools_result.tools]
-                assert "ping" in tool_names
-
-                call_result = await session.call_tool("ping", {})
-                text = "".join(
-                    block.text for block in call_result.content if hasattr(block, "text")
-                )
-                assert "dev-smoke-user" in text
-                assert "ok" in text
+                tool_names = {t.name for t in tools_result.tools}
+                assert tool_names == expected_tools
+                for tool in tools_result.tools:
+                    assert tool.inputSchema is not None
+                    assert tool.outputSchema is not None

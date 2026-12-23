@@ -100,16 +100,25 @@ def generate_raw_token(prefix: str = "twg") -> str:
     return f"{prefix}_{secrets.token_urlsafe(32)}"
 
 
+_CITY_CENTER_CACHE: dict[str, tuple[float, float]] = {}
+
+
 async def resolve_city_center(db: AsyncSession, city: str) -> tuple[float, float]:
-    """Return average (lat, lng) of restaurants in the given city."""
+    """Return average (lat, lng) of restaurants in the given city (cached in memory)."""
     canonical = normalize_city(city)
+    if canonical in _CITY_CENTER_CACHE:
+        return _CITY_CENTER_CACHE[canonical]
     stmt = select(func.avg(Restaurant.lat), func.avg(Restaurant.lng)).where(
         Restaurant.city == canonical
     )
     row = (await db.execute(stmt)).one()
-    if row[0] is not None and row[1] is not None:
-        return float(row[0]), float(row[1])
-    return DEFAULT_CITY_CENTROIDS[canonical]
+    coords = (
+        (float(row[0]), float(row[1]))
+        if row[0] is not None and row[1] is not None
+        else DEFAULT_CITY_CENTROIDS[canonical]
+    )
+    _CITY_CENTER_CACHE[canonical] = coords
+    return coords
 
 
 async def issue_token(

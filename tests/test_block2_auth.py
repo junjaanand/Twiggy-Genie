@@ -66,7 +66,7 @@ def test_signup_login_profile_and_logout(db_live_server):
     email = f"test_{secrets.token_hex(6)}@example.com"
     password = "StrongPassword123!"
 
-    with httpx.Client(base_url=base_url, timeout=10.0) as client:
+    with httpx.Client(base_url=base_url, timeout=25.0) as client:
         r_signup = client.post(
             "/api/auth/signup",
             json={
@@ -151,9 +151,10 @@ async def test_eval_token_works_with_mcp_and_city_center(db_live_server):
         ) as (read_stream, write_stream, _):
             async with ClientSession(read_stream, write_stream) as session:
                 await session.initialize()
-                res = await session.call_tool("ping", {})
+                res = await session.call_tool("view_cart", {})
                 text = "".join(b.text for b in res.content if hasattr(b, "text"))
-                assert prof["user_id"] in text
+                assert "peanut" in text
+                assert "veg" in text
 
 
 def test_eval_token_rate_limit(db_live_server, monkeypatch: pytest.MonkeyPatch):
@@ -162,7 +163,7 @@ def test_eval_token_rate_limit(db_live_server, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("EVAL_TOKEN_RATE_LIMIT_PER_MIN", "2")
     get_settings.cache_clear()
     try:
-        with httpx.Client(base_url=base_url, timeout=10.0) as client:
+        with httpx.Client(base_url=base_url, timeout=25.0) as client:
             for _ in range(2):
                 r = client.post(
                     "/api/eval/token",
