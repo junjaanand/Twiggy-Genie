@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { getChatState, getOrder, streamChat } from "../api";
+import { getChatState, streamChat } from "../api";
 import type { Cart, ChatMessage, ConfirmCard, Order, ToolCallTrace } from "../types";
 import CartPanel from "./CartPanel";
 
@@ -85,21 +85,49 @@ export default function ChatScreen({ cart, onCartChange }: ChatScreenProps) {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, confirmCard, streaming]);
 
-  // Poll active order status automatically until delivered or cancelled.
+  // Live order tracking via browser EventSource SSE (/api/orders/{id}/events), updating both panel & chat.
+  const lastAnnouncedStatusRef = useRef<string | null>(null);
   useEffect(() => {
     if (!activeOrder || activeOrder.status === "DELIVERED" || activeOrder.status === "CANCELLED") {
       return;
     }
-    const timer = setInterval(async () => {
+    lastAnnouncedStatusRef.current = activeOrder.status;
+    const es = new EventSource(
+      `/api/orders/${encodeURIComponent(activeOrder.order_id)}/events`,
+      { withCredentials: true }
+    );
+    const onStatus = (ev: MessageEvent) => {
       try {
-        const fresh = await getOrder(activeOrder.order_id);
+        const fresh = JSON.parse(ev.data) as Order;
         setActiveOrder(fresh);
+        if (fresh.status && fresh.status !== lastAnnouncedStatusRef.current) {
+          lastAnnouncedStatusRef.current = fresh.status;
+          const label = fresh.status.replace(/_/g, " ");
+          const etaNote =
+            fresh.status === "DELIVERED"
+              ? "Your order has been delivered!"
+              : `Order ${fresh.order_id} update: ${label} (~${fresh.eta_minutes} min left)`;
+          setMessages((prev) => [
+            ...prev,
+            { id: `ord-ev-${Date.now()}`, role: "assistant", text: etaNote },
+          ]);
+        }
+        if (fresh.status === "DELIVERED" || fresh.status === "CANCELLED") {
+          es.close();
+        }
       } catch {
-        // Ignore transient poll errors.
+        // Ignore malformed SSE event frames.
       }
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [activeOrder]);
+    };
+    es.addEventListener("status", onStatus as EventListener);
+    es.onerror = () => {
+      es.close();
+    };
+    return () => {
+      es.removeEventListener("status", onStatus as EventListener);
+      es.close();
+    };
+  }, [activeOrder?.order_id, activeOrder?.status]);
 
   async function runTurn(payload: {
     message?: string;

@@ -264,11 +264,13 @@ def create_mcp_server() -> FastMCP:
     async def get_past_orders(
         limit: int = Field(default=20, ge=1, le=100),
     ) -> PastOrdersOut:
-        """Return past and active orders for the authenticated user."""
+        """Return past and active orders plus most frequent safe usual orders."""
         factory = get_session_factory()
         async with factory() as db:
             profile = await _load_profile_for_mcp(db)
-            res = await get_past_orders_domain(db, profile.user_id, limit=limit)
+            res = await get_past_orders_domain(
+                db, profile.user_id, limit=limit, profile=profile
+            )
             return PastOrdersOut.model_validate(res)
 
     return mcp

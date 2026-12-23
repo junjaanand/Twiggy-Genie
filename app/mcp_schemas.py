@@ -209,8 +209,24 @@ class OrderStatusOut(BaseModel):
     items: list[OrderItemOut] = Field(default_factory=list)
 
 
+class UsualOrderItemOut(BaseModel):
+    dish_id: str
+    dish_name: str
+    quantity: int
+    unit_price: int
+
+
+class UsualOrderOut(BaseModel):
+    restaurant_id: str
+    restaurant_name: str
+    order_count: int
+    items: list[UsualOrderItemOut] = Field(default_factory=list)
+    total: int
+
+
 class PastOrdersOut(BaseModel):
     orders: list[OrderStatusOut] = Field(default_factory=list)
+    usual_orders: list[UsualOrderOut] = Field(default_factory=list)
 
 
 class AddRestrictionOut(BaseModel):
