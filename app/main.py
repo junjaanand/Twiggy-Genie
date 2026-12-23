@@ -11,6 +11,7 @@ from starlette.routing import Route
 from app.api.auth import router as auth_router
 from app.api.eval_token import router as eval_token_router
 from app.api.profile import router as profile_router
+from app.api.restaurants import router as restaurants_router
 from app.db import dispose_engine
 from app.mcp_server import create_mcp_server
 
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
     application.include_router(auth_router)
     application.include_router(profile_router)
     application.include_router(eval_token_router)
+    application.include_router(restaurants_router)
 
     # Mount MCP directly on /mcp so POST /mcp never triggers a 307 redirect.
     application.router.routes.append(
