@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncGenerator
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -67,9 +68,15 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    """Create all database tables idempotently."""
+    """Create all database tables idempotently and apply lightweight column additions."""
     import app.models  # noqa: F401
 
     engine = get_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(
+            text(
+                "ALTER TABLE previews "
+                "ADD COLUMN IF NOT EXISTS warning_acked BOOLEAN NOT NULL DEFAULT FALSE"
+            )
+        )

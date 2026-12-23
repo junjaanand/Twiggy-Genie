@@ -69,7 +69,10 @@ async def build_agent(
         middleware=[
             ModelCallLimitMiddleware(run_limit=8, exit_behavior="end"),
             ModelRetryMiddleware(max_retries=2, initial_delay=1.0),
-            HumanInTheLoopMiddleware(interrupt_on={"place_order": True}),
+            HumanInTheLoopMiddleware(
+                interrupt_on={"place_order": True},
+                edit_notice=None,
+            ),
         ],
         checkpointer=checkpointer,
     )

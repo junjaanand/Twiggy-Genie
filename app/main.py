@@ -8,13 +8,16 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.routing import Route
 
+from app.agent.checkpointer import get_checkpointer_manager
 from app.api.auth import router as auth_router
 from app.api.cart import router as cart_router
+from app.api.chat import router as chat_router
 from app.api.eval_token import router as eval_token_router
 from app.api.orders import router as orders_router
 from app.api.profile import router as profile_router
 from app.api.restaurants import router as restaurants_router
-from app.db import dispose_engine
+from app.config import get_settings
+from app.db import dispose_engine, init_db
 from app.mcp_server import create_mcp_server
 
 WEB_DIST_DIR = Path(__file__).resolve().parent.parent / "web" / "dist"
@@ -27,10 +30,15 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        settings = get_settings()
+        if settings.database_url:
+            await init_db()
+            await get_checkpointer_manager().startup()
         try:
             async with mcp_server.session_manager.run():
                 yield
         finally:
+            await get_checkpointer_manager().shutdown()
             await dispose_engine()
 
     application = FastAPI(
@@ -50,6 +58,7 @@ def create_app() -> FastAPI:
     application.include_router(restaurants_router)
     application.include_router(cart_router)
     application.include_router(orders_router)
+    application.include_router(chat_router)
 
     # Mount MCP directly on /mcp so POST /mcp never triggers a 307 redirect.
     application.router.routes.append(
