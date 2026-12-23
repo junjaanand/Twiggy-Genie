@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { cancelOrder, patchCartItem } from "../api";
+import { useEffect, useState } from "react";
+import { cancelOrder, createGroupLink, getCart, patchCartItem } from "../api";
 import type { Cart, Order } from "../types";
 import { cuisineBadge } from "../utils/cuisine";
 
@@ -26,7 +26,39 @@ export default function CartPanel({
 }: CartPanelProps) {
   const [busyDishId, setBusyDishId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [shareErr, setShareErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!shareUrl) return;
+    const timer = setInterval(() => {
+      getCart()
+        .then(onCartChange)
+        .catch(() => {});
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [shareUrl, onCartChange]);
+
+  async function handleShareCart() {
+    setShareLoading(true);
+    setShareErr(null);
+    setShareCopied(false);
+    try {
+      const res = await createGroupLink();
+      const url = `${window.location.origin}${res.share_path}`;
+      setShareUrl(url);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url).catch(() => {});
+        setShareCopied(true);
+      }
+    } catch (err) {
+      setShareErr(err instanceof Error ? err.message : "Could not create group link");
+    } finally {
+      setShareLoading(false);
+    }
+  }
 
   async function changeQty(dishId: string, newQty: number) {
     setBusyDishId(dishId);
@@ -104,25 +136,31 @@ export default function CartPanel({
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 text-xs">
-                      <button
-                        type="button"
-                        disabled={busyDishId === item.dish_id}
-                        onClick={() => changeQty(item.dish_id, item.quantity - 1)}
-                        className="px-2 py-0.5 hover:bg-slate-200 cursor-pointer"
-                      >
-                        −
-                      </button>
-                      <span className="px-2 font-medium">{item.quantity}</span>
-                      <button
-                        type="button"
-                        disabled={busyDishId === item.dish_id}
-                        onClick={() => changeQty(item.dish_id, item.quantity + 1)}
-                        className="px-2 py-0.5 hover:bg-slate-200 cursor-pointer"
-                      >
-                        +
-                      </button>
-                    </div>
+                    {item.added_by === "user" ? (
+                      <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 text-xs">
+                        <button
+                          type="button"
+                          disabled={busyDishId === item.dish_id}
+                          onClick={() => changeQty(item.dish_id, item.quantity - 1)}
+                          className="px-2 py-0.5 hover:bg-slate-200 cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="px-2 font-medium">{item.quantity}</span>
+                        <button
+                          type="button"
+                          disabled={busyDishId === item.dish_id}
+                          onClick={() => changeQty(item.dish_id, item.quantity + 1)}
+                          className="px-2 py-0.5 hover:bg-slate-200 cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-xs font-medium text-slate-600 px-1.5 py-0.5 rounded bg-slate-100">
+                        {item.quantity}×
+                      </span>
+                    )}
                     <span className="text-sm font-medium text-slate-900 w-14 text-right">
                       ₹{item.line_total}
                     </span>
@@ -154,21 +192,49 @@ export default function CartPanel({
                 ))}
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() =>
-                setShareNote("Group shared cart links unlock in Day 3 extras.")
-              }
-              className="mt-3 w-full rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium py-2 cursor-pointer"
-            >
-              Share cart with friends
-            </button>
-            {shareNote && (
-              <p className="mt-1.5 text-[11px] text-slate-500 text-center">{shareNote}</p>
-            )}
           </div>
         )}
+
+        <div className="mt-3 pt-3 border-t border-slate-100">
+          <button
+            type="button"
+            disabled={shareLoading}
+            onClick={handleShareCart}
+            className="w-full rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 text-xs font-medium py-2 cursor-pointer"
+          >
+            {shareLoading ? "Creating link..." : "Share cart with friends"}
+          </button>
+          {shareErr && (
+            <p className="mt-1.5 text-[11px] text-rose-700 text-center">{shareErr}</p>
+          )}
+          {shareUrl && (
+            <div className="mt-2 rounded-lg border border-indigo-200 bg-indigo-50/60 p-2.5 text-[11px] space-y-1.5">
+              <div className="flex items-center justify-between text-indigo-900 font-medium">
+                <span>Group cart link live (6h)</span>
+                {shareCopied && <span className="text-emerald-700">Copied!</span>}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  readOnly
+                  value={shareUrl}
+                  onFocus={(e) => e.target.select()}
+                  className="flex-1 rounded border border-indigo-200 bg-white px-2 py-1 font-mono text-[11px] text-slate-700"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(shareUrl).catch(() => {});
+                    setShareCopied(true);
+                  }}
+                  className="rounded bg-indigo-600 text-white px-2 py-1 font-medium cursor-pointer"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">

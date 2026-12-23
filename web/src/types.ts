@@ -94,3 +94,56 @@ export interface ChatMessage {
   toolCalls?: ToolCallTrace[];
   isError?: boolean;
 }
+
+export interface GroupGuest {
+  guest_id: string;
+  name: string;
+  diet: string;
+  allergens: string[];
+}
+
+export interface GroupRestaurantSummary {
+  id: string;
+  name: string;
+  cuisine: string;
+  city: string;
+  rating: number;
+  travel_minutes: number;
+}
+
+export interface GroupDish {
+  id: string;
+  name: string;
+  category: string;
+  veg_type: string;
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  prep_minutes: number;
+  is_safe: boolean;
+  blocked_reason: string | null;
+}
+
+export interface GroupState {
+  ok: boolean;
+  code: string;
+  expires_at: string;
+  city: string;
+  host_diet: string;
+  host_allergens: string[];
+  cart: Cart;
+  guests: GroupGuest[];
+  active_guest: GroupGuest | null;
+  open_restaurants: GroupRestaurantSummary[];
+  menu: {
+    restaurant: {
+      id: string;
+      name: string;
+      cuisine: string;
+      city: string;
+      is_open: boolean;
+    };
+    dishes: GroupDish[];
+  } | null;
+}

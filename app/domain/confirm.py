@@ -17,7 +17,7 @@ from app.domain.rules import (
     check_restaurant_open,
     validate_confirmation,
 )
-from app.models import CartItem, Order, OrderItem, Preview, Profile, Restaurant
+from app.models import CartItem, GroupGuest, GroupLink, Order, OrderItem, Preview, Profile, Restaurant
 
 
 def utc_now() -> datetime:
@@ -25,10 +25,25 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+async def _load_guest_rules_for_host(
+    db: AsyncSession, host_user_id: str
+) -> dict[str, tuple[str, list[str]]]:
+    """Load guest (diet, allergens) rules keyed by guest display name for group items."""
+    stmt = (
+        select(GroupGuest)
+        .join(GroupLink, GroupLink.code == GroupGuest.group_code)
+        .where(GroupLink.host_user_id == host_user_id)
+        .order_by(GroupGuest.created_at.asc())
+    )
+    guests = (await db.execute(stmt)).scalars().all()
+    return {g.name: (g.diet, list(g.allergens or [])) for g in guests}
+
+
 def _recheck_cart_safety(
     cart_items: list[CartItem],
     rest: Restaurant,
     profile: Profile,
+    guest_rules: dict[str, tuple[str, list[str]]] | None = None,
 ) -> dict[str, Any] | None:
     open_res = check_restaurant_open(rest.is_open, rest.open_hours)
     if not open_res.ok:
@@ -36,10 +51,15 @@ def _recheck_cart_safety(
 
     for item in cart_items:
         dish = item.dish
-        diet_res = check_diet_allowed(dish.veg_type, dish.jain_friendly, profile.diet)
+        if item.added_by != "user" and guest_rules and item.added_by in guest_rules:
+            target_diet, target_allergens = guest_rules[item.added_by]
+        else:
+            target_diet, target_allergens = profile.diet, list(profile.allergens or [])
+
+        diet_res = check_diet_allowed(dish.veg_type, dish.jain_friendly, target_diet)
         if not diet_res.ok:
             return {"ok": False, "error_code": diet_res.code, "reason": diet_res.reason}
-        allergy_res = check_allergens_safe(dish.allergens, profile.allergens)
+        allergy_res = check_allergens_safe(dish.allergens, target_allergens)
         if not allergy_res.ok:
             return {"ok": False, "error_code": allergy_res.code, "reason": allergy_res.reason}
     return None
@@ -65,7 +85,8 @@ async def preview_order_domain(
         await db.execute(select(Restaurant).where(Restaurant.id == cart.restaurant_id))
     ).scalar_one()
 
-    violation = _recheck_cart_safety(active_items, rest, profile)
+    guest_rules = await _load_guest_rules_for_host(db, profile.user_id)
+    violation = _recheck_cart_safety(active_items, rest, profile, guest_rules)
     if violation is not None:
         return violation
 
@@ -140,7 +161,8 @@ async def place_order_domain(
         await db.execute(select(Restaurant).where(Restaurant.id == cart.restaurant_id))
     ).scalar_one()
 
-    violation = _recheck_cart_safety(active_items, rest, profile)
+    guest_rules = await _load_guest_rules_for_host(db, profile.user_id)
+    violation = _recheck_cart_safety(active_items, rest, profile, guest_rules)
     if violation is not None:
         return violation
 

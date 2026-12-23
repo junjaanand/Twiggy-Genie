@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getCart, getProfile, healthCheck, logout } from "./api";
 import AuthScreen from "./components/AuthScreen";
 import ChatScreen from "./components/ChatScreen";
+import GroupJoinScreen from "./components/GroupJoinScreen";
 import OrdersScreen from "./components/OrdersScreen";
 import ProfileScreen from "./components/ProfileScreen";
 import type { Cart, Profile } from "./types";
@@ -17,13 +18,19 @@ const EMPTY_CART: Cart = {
 };
 
 export default function App() {
-  const [booting, setBooting] = useState(true);
+  const groupMatch =
+    typeof window !== "undefined"
+      ? window.location.pathname.match(/^\/group\/([^/]+)\/?$/)
+      : null;
+
+  const [booting, setBooting] = useState(!groupMatch);
   const [serverWaking, setServerWaking] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [cart, setCart] = useState<Cart>(EMPTY_CART);
   const [tab, setTab] = useState<"chat" | "orders" | "profile">("chat");
 
   useEffect(() => {
+    if (groupMatch) return;
     let active = true;
     const wakeTimer = setTimeout(() => {
       if (active) setServerWaking(true);
@@ -68,6 +75,10 @@ export default function App() {
     await logout().catch(() => {});
     setProfile(null);
     setCart(EMPTY_CART);
+  }
+
+  if (groupMatch) {
+    return <GroupJoinScreen code={decodeURIComponent(groupMatch[1])} />;
   }
 
   if (booting) {

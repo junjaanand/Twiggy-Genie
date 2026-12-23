@@ -1,4 +1,4 @@
-import type { Cart, ConfirmCard, Order, Profile } from "./types";
+import type { Cart, ConfirmCard, GroupGuest, GroupState, Order, Profile } from "./types";
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
@@ -186,4 +186,55 @@ export async function streamChat(
       }
     }
   }
+}
+
+export function createGroupLink(): Promise<{
+  ok: boolean;
+  code: string;
+  share_path: string;
+  expires_at: string;
+}> {
+  return jsonFetch("/api/group", { method: "POST" });
+}
+
+export function getGroupState(
+  code: string,
+  guestId?: string,
+  restaurantId?: string
+): Promise<GroupState> {
+  const qs = new URLSearchParams();
+  if (guestId) qs.set("guest_id", guestId);
+  if (restaurantId) qs.set("restaurant_id", restaurantId);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  return jsonFetch<GroupState>(`/api/group/${encodeURIComponent(code)}${query}`);
+}
+
+export function joinGroup(
+  code: string,
+  payload: { name: string; diet: string; allergens: string[] }
+): Promise<{ ok: boolean; guest: GroupGuest }> {
+  return jsonFetch(`/api/group/${encodeURIComponent(code)}/join`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function addGroupItem(
+  code: string,
+  payload: { guest_id: string; dish_id: string; quantity?: number }
+): Promise<GroupState> {
+  return jsonFetch<GroupState>(`/api/group/${encodeURIComponent(code)}/items`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateGroupItem(
+  code: string,
+  payload: { guest_id: string; dish_id: string; quantity: number }
+): Promise<GroupState> {
+  return jsonFetch<GroupState>(`/api/group/${encodeURIComponent(code)}/items`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
 }
