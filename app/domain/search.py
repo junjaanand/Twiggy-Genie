@@ -35,6 +35,40 @@ def _serialize_dish(dish: Any, eta_mins: int) -> dict[str, Any]:
     }
 
 
+_GENERIC_QUERY_STOPWORDS = {
+    "a",
+    "an",
+    "and",
+    "any",
+    "breakfast",
+    "dinner",
+    "dish",
+    "dishes",
+    "food",
+    "for",
+    "free",
+    "gluten",
+    "jain",
+    "light",
+    "lunch",
+    "meal",
+    "meals",
+    "me",
+    "no",
+    "nonveg",
+    "non-veg",
+    "order",
+    "please",
+    "something",
+    "the",
+    "under",
+    "veg",
+    "vegetarian",
+    "with",
+    "without",
+}
+
+
 def _dish_matches_query(query: str, rest: Restaurant, dish: Any) -> bool:
     q = query.strip().lower()
     if not q:
@@ -43,8 +77,11 @@ def _dish_matches_query(query: str, rest: Restaurant, dish: Any) -> bool:
     haystack = f"{rest.name} {rest.cuisine} {dish.name} {dish.category}".lower()
     if q in haystack:
         return True
-    tokens = [tok for tok in q.split() if len(tok) >= 2]
-    return bool(tokens) and all(tok in haystack for tok in tokens)
+    raw_tokens = [tok for tok in q.split() if len(tok) >= 2]
+    tokens = [tok for tok in raw_tokens if tok not in _GENERIC_QUERY_STOPWORDS]
+    if not tokens:
+        return True
+    return all(tok in haystack for tok in tokens)
 
 
 def _name_similarity(a: str, b: str) -> float:
@@ -155,7 +192,7 @@ async def search_restaurants_domain(
                     "is_open": True,
                     "travel_minutes": t_mins,
                     "eta_minutes": min(d["eta_minutes"] for d in matching_dishes),
-                    "matching_dishes": matching_dishes[:8],
+                    "matching_dishes": matching_dishes[:5],
                 }
             )
 
@@ -163,7 +200,7 @@ async def search_restaurants_domain(
         "city": profile.city,
         "diet": profile.diet,
         "allergens": list(profile.allergens or []),
-        "restaurants": results[:15],
+        "restaurants": results[:10],
         "total_matching_restaurants": len(results),
         "hidden_count": sum(hidden_reasons.values()),
         "hidden_reasons": hidden_reasons,
