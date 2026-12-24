@@ -117,7 +117,8 @@ def test_g3_order_sse_and_g2_usual_orders(g2_g3_server):
 
         # G2 Genie check: "My usual" rebuilds D0001 into cart and pauses for confirm
         settings = get_settings()
-        if settings.google_api_key and not settings.google_api_key.startswith("your-"):
+        has_gemini = bool(settings.google_api_key and not settings.google_api_key.startswith("your-"))
+        if has_gemini or settings.groq_api_key:
             r_chat = client.post(
                 "/api/chat",
                 json={"chat_id": "g2-usual", "message": "My usual"},

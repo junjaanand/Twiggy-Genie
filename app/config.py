@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     database_url: str = ""
     google_api_key: str = ""
     model: str = "google_genai:gemini-3.5-flash-lite"
+    groq_api_key: str = ""
+    fallback_model: str = "groq:llama-3.3-70b-versatile"
     public_url: str = "http://localhost:8000"
     sim_speed: float = 1.0
     enforce_open_hours: bool = False

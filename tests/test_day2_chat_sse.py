@@ -58,10 +58,11 @@ def _parse_sse(raw_text: str) -> list[tuple[str, dict]]:
 @pytest.mark.asyncio
 async def test_chat_sse_double_confirm_and_thread_isolation(chat_server):
     settings = get_settings()
-    if not settings.google_api_key or settings.google_api_key.startswith("your-"):
-        pytest.skip("GOOGLE_API_KEY not configured")
+    has_gemini = bool(settings.google_api_key and not settings.google_api_key.startswith("your-"))
+    if not has_gemini and not settings.groq_api_key:
+        pytest.skip("Neither GOOGLE_API_KEY nor GROQ_API_KEY is configured")
 
-    async with httpx.AsyncClient(base_url=chat_server, timeout=90.0) as client:
+    async with httpx.AsyncClient(base_url=chat_server, timeout=120.0) as client:
         tok_a = (
             await client.post(
                 "/api/eval/token",

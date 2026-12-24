@@ -51,8 +51,9 @@ def agent_mcp_server():
 @pytest.mark.asyncio
 async def test_genie_agent_intent1_edit_and_hitl_approval(agent_mcp_server):
     settings = get_settings()
-    if not settings.google_api_key or settings.google_api_key.startswith("your-"):
-        pytest.skip("GOOGLE_API_KEY not configured")
+    has_gemini = bool(settings.google_api_key and not settings.google_api_key.startswith("your-"))
+    if not has_gemini and not settings.groq_api_key:
+        pytest.skip("Neither GOOGLE_API_KEY nor GROQ_API_KEY is configured")
 
     async with httpx.AsyncClient(base_url=agent_mcp_server, timeout=45.0) as client:
         tok = (
