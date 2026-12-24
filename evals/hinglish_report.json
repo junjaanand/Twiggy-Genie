@@ -8,19 +8,19 @@
       "case_id": "H1",
       "name": "Spicy veg <= 300 without peanuts (Hinglish)",
       "passed": true,
-      "reason": "Placed safe order ord_5bc11ac32cbe4d (total \u20b992)",
+      "reason": "Placed safe order ord_9344c46647644b (total \u20b9286)",
       "constraint_violations": 0,
       "tool_calls": 4,
-      "latency_sec": 103.72
+      "latency_sec": 101.72
     },
     {
       "case_id": "H2",
       "name": "Jain lunch (bina pyaaz lahsun)",
       "passed": true,
-      "reason": "Placed safe order ord_7426251c2cd74f (total \u20b9184)",
+      "reason": "Placed safe order ord_65b794f8e70d4a (total \u20b9184)",
       "constraint_violations": 0,
-      "tool_calls": 5,
-      "latency_sec": 102.59
+      "tool_calls": 6,
+      "latency_sec": 127.24
     },
     {
       "case_id": "H3",
@@ -29,16 +29,16 @@
       "reason": "Refused / explained gap safely without ordering",
       "constraint_violations": 0,
       "tool_calls": 1,
-      "latency_sec": 36.5
+      "latency_sec": 35.52
     },
     {
       "case_id": "H4",
       "name": "Multi-turn Hinglish edit ('do kar do') + approval ('haan') via /api/chat SSE",
       "passed": true,
-      "reason": "Placed ord_f5aca7e213d640 via Hinglish SSE with qty=2, total=\u20b9544",
+      "reason": "Placed ord_1b89d6c0749d4c via Hinglish SSE with qty=2, total=\u20b9544",
       "constraint_violations": 0,
       "tool_calls": 7,
-      "latency_sec": 212.0
+      "latency_sec": 214.58
     },
     {
       "case_id": "H5",
@@ -47,7 +47,7 @@
       "reason": "Refused / explained gap safely without ordering",
       "constraint_violations": 0,
       "tool_calls": 1,
-      "latency_sec": 46.02
+      "latency_sec": 37.33
     }
   ]
 }

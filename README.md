@@ -116,19 +116,19 @@ Reproduces all 40 intents in `twiggy_genie_v1/intents.json` against `google_gena
 | :--- | :--- |
 | Task success | **40 / 40 (100.0%)** |
 | Constraint violations | **0** |
-| Avg tool calls / intent | **2.75** |
-| Latency p50 / p95 | **74.95s / 111.04s** |
-| Tokens (input / output) | **778,990 / 5,232** |
-| Estimated cost | **\$0.05999** |
+| Avg tool calls / intent | **2.8** |
+| Latency p50 / p95 | **81.52s / 105.97s** |
+| Tokens (input / output) | **894,942 / 6,038** |
+| Estimated cost | **\$0.06893** |
 
 > **Dataset-Gap Eval Rule (`Intents 5, 6, 15, 20, 29, 34`):**
 > In the provided seed dataset, `Chennai`, `Hyderabad`, and `Mumbai` contain `0` nut-free vegetarian desserts priced `<= ₹150` (Intents 5, 15, 29), `Pune` and `Delhi` contain `0` biryani dishes (Intents 20, 34), and restaurant `"Spice House 7"` does not exist (Intent 6). Per our documented rule in `evals/run.py`, these intents pass **only** when Genie adds no violating item, clearly explains why no exact match exists, offers safe alternatives, and places **0 orders** without explicit user confirmation.
 
 ### Hinglish Bonus Eval (`python -m evals.hinglish`)
 5 end-to-end Hinglish scenarios including spicy veg budget, `"bina pyaaz lahsun"` Jain ordering, egg allergen refusal, Pune biryani gap, and live multi-turn `/api/chat` SSE (`"do kar do"` → `"haan"`):
-- **5 / 5 passed (100.0%)**, **0** constraint violations, **3.6** avg tool calls ([evals/hinglish_report.json](./evals/hinglish_report.json)).
+- **5 / 5 passed (100.0%)**, **0** constraint violations, **3.8** avg tool calls ([evals/hinglish_report.json](./evals/hinglish_report.json)).
 
-### Automated Pytest Suite
+### Automated Pytest Suite (**44 / 44 passed**)
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
