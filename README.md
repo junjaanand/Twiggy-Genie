@@ -70,7 +70,7 @@ Copy `.env.example` to `.env`:
 | `GOOGLE_API_KEY` | Google AI Studio key for primary Gemini model | `your-google-ai-studio-key` |
 | `MODEL` | Primary LangChain chat model identifier | `google_genai:gemini-3.5-flash-lite` |
 | `GROQ_API_KEY` | Optional Groq API key enabling automatic failover on rate limits (`429`) | `(optional)` |
-| `FALLBACK_MODEL` | Fallback LangChain chat model used by `ModelFallbackMiddleware` | `groq:llama-3.3-70b-versatile` |
+| `FALLBACK_MODEL` | Fallback LangChain chat model used by `ModelFallbackMiddleware` | `groq:openai/gpt-oss-120b` |
 | `PUBLIC_URL` | Base URL used by MCP Auth & host allowlist | `http://localhost:8000` |
 | `SIM_SPEED` | Order lifecycle speed multiplier (`60` accelerates to seconds) | `1` |
 | `ENFORCE_OPEN_HOURS` | Also check IST `open_hours` alongside `is_open` flag | `false` |

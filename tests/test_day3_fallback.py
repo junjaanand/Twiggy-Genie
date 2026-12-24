@@ -11,7 +11,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_groq import ChatGroq
 import pytest
 
-from app.agent.genie import build_agent, build_fallback_model
+from app.agent.genie import build_agent, build_fallback_model, build_fallback_models
 from app.config import get_settings
 from app.models import Profile
 
@@ -56,11 +56,17 @@ def test_build_fallback_model_env_toggle(monkeypatch: pytest.MonkeyPatch) -> Non
     assert build_fallback_model() is None
 
     monkeypatch.setenv("GROQ_API_KEY", "gsk_test_dummy_123")
-    monkeypatch.setenv("FALLBACK_MODEL", "groq:llama-3.3-70b-versatile")
+    monkeypatch.setenv("FALLBACK_MODEL", "groq:openai/gpt-oss-120b")
     get_settings.cache_clear()
     fb = build_fallback_model()
     assert isinstance(fb, ChatGroq)
-    assert fb.model_name == "llama-3.3-70b-versatile"
+    assert fb.model_name == "openai/gpt-oss-120b"
+    chain = build_fallback_models()
+    assert [m.model_name for m in chain] == [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b",
+    ]
     get_settings.cache_clear()
 
 

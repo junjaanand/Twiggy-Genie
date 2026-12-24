@@ -47,23 +47,46 @@ def build_chat_model(
     return init_chat_model(settings.model, **kwargs)
 
 
+_GROQ_FAILOVER_CHAIN = (
+    "groq:openai/gpt-oss-120b",
+    "groq:openai/gpt-oss-20b",
+    "groq:qwen/qwen3.8-27b",
+)
+
+
 def build_fallback_model(
     rate_limiter: InMemoryRateLimiter | None = None,
 ) -> BaseChatModel | None:
-    """Initialize optional fallback chat model (e.g., Groq) if configured."""
-    settings = get_settings()
-    fb_name = (settings.fallback_model or "").strip()
-    if not fb_name:
-        return None
-    if fb_name.startswith("groq:") and not settings.groq_api_key:
-        return None
+    """Initialize primary fallback chat model (for backwards compatibility & tests)."""
+    models = build_fallback_models(rate_limiter=rate_limiter)
+    return models[0] if models else None
 
-    kwargs: dict = {"max_retries": 1}
-    if settings.groq_api_key and fb_name.startswith("groq:"):
-        kwargs["api_key"] = settings.groq_api_key
-    if rate_limiter is not None:
-        kwargs["rate_limiter"] = rate_limiter
-    return init_chat_model(fb_name, **kwargs)
+
+def build_fallback_models(
+    rate_limiter: InMemoryRateLimiter | None = None,
+) -> list[BaseChatModel]:
+    """Initialize ordered fallback chat models (Groq multi-model chain when GROQ_API_KEY is set)."""
+    settings = get_settings()
+    raw = (settings.fallback_model or "").strip()
+    if not raw:
+        return []
+
+    names = [part.strip() for part in raw.split(",") if part.strip()]
+    if raw == "groq:openai/gpt-oss-120b" and settings.groq_api_key:
+        names = list(_GROQ_FAILOVER_CHAIN)
+
+    models: list[BaseChatModel] = []
+    for name in names:
+        if name.startswith("groq:") and not settings.groq_api_key:
+            continue
+        kwargs: dict = {"max_retries": 0 if name.startswith("groq:") else 1}
+        if settings.groq_api_key and name.startswith("groq:"):
+            kwargs["api_key"] = settings.groq_api_key
+            kwargs["model_kwargs"] = {"parallel_tool_calls": False}
+        if rate_limiter is not None:
+            kwargs["rate_limiter"] = rate_limiter
+        models.append(init_chat_model(name, **kwargs))
+    return models
 
 
 async def build_agent(
@@ -91,20 +114,24 @@ async def build_agent(
     )
     tools = await client.get_tools()
 
-    fb = fallback_model if fallback_model is not None else build_fallback_model(rate_limiter=rate_limiter)
+    fbs = (
+        [fallback_model]
+        if fallback_model is not None
+        else build_fallback_models(rate_limiter=rate_limiter)
+    )
     has_primary_key = not (
         settings.model.startswith("google_genai:")
         and (not settings.google_api_key or settings.google_api_key.startswith("your-"))
     )
     if model is not None:
         llm = model
-    elif not has_primary_key and fb is not None:
-        llm = fb
-        fb = None
+    elif not has_primary_key and fbs:
+        llm = fbs[0]
+        fbs = fbs[1:]
     else:
         llm = build_chat_model(
             rate_limiter=rate_limiter,
-            max_retries=1 if fb is not None else None,
+            max_retries=1 if fbs else None,
         )
 
     banner = (
@@ -115,11 +142,11 @@ async def build_agent(
 
     middlewares: list = [
         ModelCallLimitMiddleware(run_limit=8, exit_behavior="end"),
-        # Keep ModelRetryMiddleware outer so ModelFallbackMiddleware triggers before long retries.
-        ModelRetryMiddleware(max_retries=2, initial_delay=1.0),
+        # Keep ModelRetryMiddleware outer so ModelFallbackMiddleware rotates models first.
+        ModelRetryMiddleware(max_retries=2, initial_delay=2.0),
     ]
-    if fb is not None:
-        middlewares.append(ModelFallbackMiddleware(fb))
+    if fbs:
+        middlewares.append(ModelFallbackMiddleware(*fbs))
     middlewares.append(
         HumanInTheLoopMiddleware(
             interrupt_on={"place_order": True},
