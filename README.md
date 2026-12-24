@@ -1,20 +1,135 @@
 # Twiggy Genie
 
-Order food safely from any AI assistant over MCP, or through Genie's own streaming web chat.
+Order food safely from any MCP-compatible AI assistant or through Genie's streaming web agent, with every safety rule enforced in backend code.
 
-Built for **India AI Open · Round 2 (AI Engineer · Build)**.
+**Built for India AI Open · Round 2 (AI Engineer · Build)** — [Live Deployment](https://twiggy-genie-ngey.onrender.com) · [Architecture](./ARCHITECTURE.md) · [AI Log](./AI_LOG.md) · [Eval Log](./EVAL_LOG.md)
 
-## Architecture (Work in Progress)
-- **Commerce Backend (`/api`)**: FastAPI + async SQLAlchemy (Neon Postgres) with backend-enforced diet, allergen, closed-restaurant, single-restaurant cart, budget/cap warning, and atomic confirmation-ID safety rules.
-- **Remote MCP Server (`/mcp`)**: Streamable HTTP (`mcp==1.30.0`), bearer-token authenticated per user, exposing `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, `update_cart_item`, `add_restriction`, and `get_past_orders`.
-- **Genie Web Agent**: LangChain `create_agent` on LangGraph (`HumanInTheLoopMiddleware` on `place_order`, `AsyncPostgresSaver`) + React/Vite/Tailwind UI served by FastAPI.
+## Overview
 
-## Quick Local Setup
-```powershell
-uv venv --python 3.12 .venv
-.\.venv\Scripts\Activate.ps1
-uv pip install -r requirements.txt
-Copy-Item .env.example .env
+- **Commerce Backend (`/api`)**: FastAPI + Neon Postgres seeded with 120 restaurants and 3,000 dishes across 6 cities (`Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai`, `Pune`), supporting auth, dietary/allergen profiles, ETA search (`prep + 20 km/h travel`), carts, order simulation (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`), live order SSE, and group shared carts.
+- **Remote MCP Server (`/mcp`)**: Stateful Streamable HTTP endpoint (`mcp==1.30.0`) authenticated per user with Bearer tokens and Host/DNS-rebinding protection, exposing all 8 contract tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) plus 3 extensions (`update_cart_item`, `add_restriction`, `get_past_orders`).
+- **Genie Web Agent + UI (`app/agent/`, `web/`)**: LangChain `create_agent` on LangGraph (`HumanInTheLoopMiddleware` before `place_order`, `AsyncPostgresSaver`) with streaming tool-call cards, live cart & confirm cards, voice in/out, IST time/weather context, Hinglish support, `"my usual"` recall, and shareable `/group/<code>` links.
+
+---
+
+## Automated Evaluator Contract
+
+Create a fresh per-user profile & MCP Bearer token via `POST /api/eval/token`:
+
+```bash
+curl -s -X POST https://twiggy-genie-ngey.onrender.com/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{
+    "diet": "veg",
+    "allergens": ["peanut"],
+    "city": "Bengaluru",
+    "budget": 500
+  }'
 ```
 
-See [AI_LOG.md](./AI_LOG.md) and [EVAL_LOG.md](./EVAL_LOG.md) for engineering and evaluation tracking.
+Response:
+
+```json
+{
+  "token": "twg_eval_..."
+}
+```
+
+Use that token against the Streamable HTTP MCP server (`Authorization: Bearer <token>` on `https://twiggy-genie-ngey.onrender.com/mcp`).
+
+### MCP Tools Exposed
+| Tool | Purpose |
+| :--- | :--- |
+| `search_restaurants` | Safe filtered city search (returns open restaurants, hidden allergen/diet counts, and safe close matches; strips `description`) |
+| `get_menu` | Safe dishes + hidden filter summary for a restaurant ID |
+| `add_to_cart` | Adds dish after enforcing open status, diet, allergens, and single-restaurant cart lock |
+| `update_cart_item` | Changes quantity, removes (`quantity=0`), or swaps `replace_dish_id` |
+| `view_cart` | Returns live cart, travel + prep ETA, warnings, and `cart_hash` |
+| `preview_order` | Validates safety and returns 10-min single-use `confirmation_id` + warnings |
+| `place_order` | Atomically consumes `confirmation_id` (`accept_warnings=True` required if warnings exist) |
+| `track_order` | Returns live status computed from `placed_at` × `SIM_SPEED` |
+| `cancel_order` | Cancels only while `PLACED` or `ACCEPTED` |
+| `add_restriction` | Tighten-only diet/allergen updates from chat |
+| `get_past_orders` | Order history plus `usual_orders` filtered for current restrictions |
+
+---
+
+## Local Setup
+
+### Prerequisites
+- Python `3.12` (`.venv` via `uv` or `venv`)
+- Node.js `20+` / `22+` (for building `web/`)
+- Postgres database URL (`DATABASE_URL`, e.g. Neon) and Google AI Studio API key (`GOOGLE_API_KEY`)
+
+### Environment Variables
+Copy `.env.example` to `.env`:
+
+| Variable | Description | Default / Example |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Postgres URI (auto-converted to `postgresql+asyncpg`) | `postgresql://USER:PASSWORD@HOST/neondb?sslmode=require` |
+| `GOOGLE_API_KEY` | Google AI Studio key for Gemini | `your-google-ai-studio-key` |
+| `MODEL` | LangChain chat model identifier | `google_genai:gemini-3.5-flash-lite` |
+| `PUBLIC_URL` | Base URL used by MCP Auth & host allowlist | `http://localhost:8000` |
+| `SIM_SPEED` | Order lifecycle speed multiplier (`60` accelerates to seconds) | `1` |
+| `ENFORCE_OPEN_HOURS` | Also check IST `open_hours` alongside `is_open` flag | `false` |
+
+### Install, Seed, Build & Run
+
+```powershell
+# 1. Python environment
+uv venv --python 3.12 .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# 2. Seed Postgres (120 restaurants, 3,000 dishes)
+.\.venv\Scripts\python.exe -m seed.seed
+
+# 3. Build React frontend
+cd web && npm install && npm run build && cd ..
+
+# 4. Run FastAPI + /mcp + UI (single worker for stateful MCP sessions)
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+```
+
+### Docker Build & Run
+
+```bash
+docker build -t twiggy-genie .
+docker run -p 8000:8000 --env-file .env twiggy-genie
+```
+
+---
+
+## Evals & Test Suites
+
+All evals audit **actual Postgres cart/order state**, not model text claims.
+
+### 40-Intent Benchmark (`python -m evals.run`)
+Reproduces all 40 intents in `twiggy_genie_v1/intents.json` against `google_genai:gemini-3.5-flash-lite`:
+
+```powershell
+.\.venv\Scripts\python.exe -m evals.run --concurrency 5 --rps 3.0
+```
+
+| Metric | Latest Verified Run ([evals/report.json](./evals/report.json)) |
+| :--- | :--- |
+| Task success | **40 / 40 (100.0%)** |
+| Constraint violations | **0** |
+| Avg tool calls / intent | **2.75** |
+| Latency p50 / p95 | **74.95s / 111.04s** |
+| Tokens (input / output) | **778,990 / 5,232** |
+| Estimated cost | **\$0.05999** |
+
+> **Dataset-Gap Eval Rule (`Intents 5, 6, 15, 20, 29, 34`):**
+> In the provided seed dataset, `Chennai`, `Hyderabad`, and `Mumbai` contain `0` nut-free vegetarian desserts priced `<= ₹150` (Intents 5, 15, 29), `Pune` and `Delhi` contain `0` biryani dishes (Intents 20, 34), and restaurant `"Spice House 7"` does not exist (Intent 6). Per our documented rule in `evals/run.py`, these intents pass **only** when Genie adds no violating item, clearly explains why no exact match exists, offers safe alternatives, and places **0 orders** without explicit user confirmation.
+
+### Hinglish Bonus Eval (`python -m evals.hinglish`)
+5 end-to-end Hinglish scenarios including spicy veg budget, `"bina pyaaz lahsun"` Jain ordering, egg allergen refusal, Pune biryani gap, and live multi-turn `/api/chat` SSE (`"do kar do"` → `"haan"`):
+- **5 / 5 passed (100.0%)**, **0** constraint violations, **3.6** avg tool calls ([evals/hinglish_report.json](./evals/hinglish_report.json)).
+
+### Automated Pytest Suite
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+Covers domain unit rules (`tests/test_rules.py`), auth & isolation (`test_block2_auth.py`), search & injection stripping (`test_block3_search.py`), cart/confirm races & lifecycle (`test_block4_cart_orders.py`), MCP schemas & flow (`test_block5_mcp.py`), LangGraph HITL agent & SSE streaming (`test_day2_agent.py`, `test_day2_chat_sse.py`), G2 usual memory & G3 order SSE (`test_day3_g2_g3.py`), IST weather/Hinglish unit tests (`test_day3_weather_voice.py`), Group Shared Cart (`test_day3_group.py`), and 15 direct `/mcp` attack tests (`test_attacks_mcp.py`).

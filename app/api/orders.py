@@ -84,7 +84,7 @@ async def stream_order_events(
     user_id = user.id
 
     async def event_generator():
-        last_key = (initial["status"], initial["eta_minutes"])
+        last_status = initial["status"]
         sent = 1
         yield f"event: status\ndata: {json.dumps(initial)}\n\n"
         if initial["status"] in {"DELIVERED", "CANCELLED"} or (
@@ -104,9 +104,8 @@ async def stream_order_events(
                 current = await track_order_domain(session, user_id, order_id)
             if not current.get("ok"):
                 break
-            cur_key = (current["status"], current["eta_minutes"])
-            if cur_key != last_key:
-                last_key = cur_key
+            if current["status"] != last_status:
+                last_status = current["status"]
                 sent += 1
                 yield f"event: status\ndata: {json.dumps(current)}\n\n"
                 if current["status"] in {"DELIVERED", "CANCELLED"} or (

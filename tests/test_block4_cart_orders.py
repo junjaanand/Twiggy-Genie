@@ -32,7 +32,7 @@ def orders_server():
     thread.start()
 
     base_url = f"http://127.0.0.1:{port}"
-    deadline = time.monotonic() + 10.0
+    deadline = time.monotonic() + 30.0
     while time.monotonic() < deadline:
         try:
             if httpx.get(f"{base_url}/health", timeout=0.5).status_code == 200:

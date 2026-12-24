@@ -1,5 +1,6 @@
 """LangGraph checkpointer lifecycle (AsyncPostgresSaver on Linux/Render, InMemorySaver fallback on Windows policy blocks)."""
 
+import asyncio
 from contextlib import AsyncExitStack
 import logging
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
@@ -52,6 +53,16 @@ class CheckpointerManager:
 
         settings = get_settings()
         if settings.database_url:
+            proactor_cls = getattr(asyncio, "ProactorEventLoop", None)
+            if proactor_cls is not None and isinstance(
+                asyncio.get_running_loop(), proactor_cls
+            ):
+                logger.warning(
+                    "Falling back to InMemorySaver (Windows ProactorEventLoop is unsupported by psycopg async)"
+                )
+                self._saver = InMemorySaver()
+                return self._saver
+
             try:
                 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
                 from psycopg.rows import dict_row
@@ -62,6 +73,7 @@ class CheckpointerManager:
                     conninfo=conninfo,
                     min_size=1,
                     max_size=5,
+                    timeout=10.0,
                     open=False,
                     check=AsyncConnectionPool.check_connection,
                     kwargs={
@@ -77,9 +89,11 @@ class CheckpointerManager:
                 self._saver = pg_saver
                 logger.info("Initialized LangGraph AsyncPostgresSaver")
                 return self._saver
-            except (ImportError, OSError) as exc:
+            except Exception as exc:
+                await self._stack.aclose()
+                self._stack = AsyncExitStack()
                 logger.warning(
-                    "Falling back to InMemorySaver (AsyncPostgresSaver unavailable locally: %s)",
+                    "Falling back to InMemorySaver (AsyncPostgresSaver unavailable: %s)",
                     exc,
                 )
 
@@ -89,6 +103,7 @@ class CheckpointerManager:
     async def shutdown(self) -> None:
         """Close pool/resources cleanly on application shutdown."""
         await self._stack.aclose()
+        self._stack = AsyncExitStack()
         self._saver = None
 
 

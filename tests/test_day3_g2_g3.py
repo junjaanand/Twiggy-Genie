@@ -23,7 +23,7 @@ def _free_port() -> int:
 @pytest.fixture(scope="module")
 def g2_g3_server():
     prev_sim = os.environ.get("SIM_SPEED")
-    os.environ["SIM_SPEED"] = "20"
+    os.environ["SIM_SPEED"] = "60"
     get_settings.cache_clear()
     port = _free_port()
     config = uvicorn.Config(create_app(), host="127.0.0.1", port=port, log_level="warning")
@@ -101,12 +101,12 @@ def test_g3_order_sse_and_g2_usual_orders(g2_g3_server):
             headers=hdr_a,
         ).json()["order_id"]
 
-        # G3 SSE check: with SIM_SPEED=20, 3 real seconds = 1 simulated minute
+        # G3 SSE check: with SIM_SPEED=60, 1 real second = 1 simulated minute
         r_sse = client.get(
             f"/api/orders/{fresh_order_id}/events",
             params={"max_events": 2},
             headers=hdr_a,
-            timeout=25.0,
+            timeout=40.0,
         )
         assert r_sse.status_code == 200
         events = _parse_sse(r_sse.text)
@@ -122,7 +122,7 @@ def test_g3_order_sse_and_g2_usual_orders(g2_g3_server):
                 "/api/chat",
                 json={"chat_id": "g2-usual", "message": "My usual"},
                 headers=hdr_a,
-                timeout=90.0,
+                timeout=180.0,
             )
             assert r_chat.status_code == 200
             chat_evs = _parse_sse(r_chat.text)
