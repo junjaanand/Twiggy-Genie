@@ -104,3 +104,16 @@ Order status progression (`compute_order_status`) is computed deterministically 
 
 - **2-Stage Docker Build**: Stage 1 (`node:22-alpine`) builds `web/dist`; Stage 2 (`python:3.12-slim`) installs `requirements.txt` and serves both `/api`, `/mcp`, and the static SPA on a single origin.
 - **Single Worker (`--workers 1`)**: Required because FastMCP Streamable HTTP keeps MCP session transport queues in memory (`mcp_server.session_manager.run()`).
+
+---
+
+## Trade-offs
+
+| Area | Chosen Approach | Alternative Considered | Why Chosen & Trade-off |
+| :--- | :--- | :--- | :--- |
+| **MCP Session Process** | Single Uvicorn worker (`--workers 1`) | Multi-worker + external Redis session store | FastMCP Streamable HTTP keeps session queues in memory; single async worker eliminates Redis infra for a small-scale app, trading horizontal multi-process scaling for simplicity and zero session-routing bugs. |
+| **Order Simulator** | Deterministic timestamp math (`placed_at × SIM_SPEED`) | Background task scheduler / Celery workers | Zero background daemon state to lose across container restarts and instant `SIM_SPEED` acceleration for evals/SSE; trades event-driven webhook pushes for lightweight polling inside `/events`. |
+| **Search & Token Cost** | SQL + normalized `category` / filler stripping capped at `10 × 5` | Full menu JSON or vector embedding search | Guarantees deterministic allergen/diet SQL exclusions first and halves prompt input tokens (`~894k` across 40 multi-turn intents); relies on synonym rules (`seed/categories.py`) instead of semantic vector recall. |
+| **Checkout Safety** | LangGraph `HumanInTheLoopMiddleware` pause + atomic SQL `confirmation_id` | Prompt-only confirmation or unversioned `place_order` | Eliminates double-orders, stale-cart checkouts, and prompt-injection self-ordering in backend code; adds one extra DB round-trip (`preview_order` → `place_order`) and requires persistent checkpointing (`AsyncPostgresSaver`). |
+| **LLM Rate-Limit Resilience** | Primary `gemini-3.5-flash-lite` + `ModelFallbackMiddleware` to Groq (`gpt-oss-120b` → `20b` → `qwen3.8-27b`, sequential tools) | Single LLM provider with long exponential backoff | Prevents 429 quota spikes from stalling user chats while keeping Groq `8k` TPM reliable via single tool calls (`parallel_tool_calls=False`); trades parallel multi-tool bursts on fallback for high completion reliability. |
+| **Voice I/O** | Browser-native Web Speech API (`SpeechRecognition` / `SpeechSynthesis`) | Server-side Whisper / TTS API round-trips | Zero extra API keys, latency, or per-minute cost; availability depends on Chromium/Edge browser speech support (gracefully hidden when unsupported). |

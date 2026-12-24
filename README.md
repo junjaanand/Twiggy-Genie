@@ -12,7 +12,19 @@ Order food safely from any MCP-compatible AI assistant or through Genie's stream
 
 ---
 
-## Automated Evaluator Contract
+## Test Logins & Automated Evaluator Contract
+
+### Web UI Test Logins (Live & Local Seed)
+Open [https://twiggy-genie-ngey.onrender.com](https://twiggy-genie-ngey.onrender.com) in an incognito window (or create a fresh account via **Sign up**):
+
+| Email | Password | City | Diet | Allergens | Budget |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `demo.veg@example.com` | `TwiggyDemo#2026` | `Bengaluru` | `veg` | `peanut` | `₹500` |
+| `demo.jain@example.com` | `TwiggyDemo#2026` | `Mumbai` | `jain` | `tree_nut` | `₹700` |
+
+> Demo accounts are seeded idempotently by `python -m seed.seed` (alongside the 120 restaurants and 3,000 dishes). Authenticated web users can also generate a 7-day personal MCP token via `POST /api/auth/mcp-token`.
+
+### Automated Grader MCP Token (`POST /api/eval/token`)
 
 Create a fresh per-user profile & MCP Bearer token via `POST /api/eval/token`:
 
@@ -134,4 +146,33 @@ Reproduces all 40 intents in `twiggy_genie_v1/intents.json` against `google_gena
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Covers domain unit rules (`tests/test_rules.py`), auth & isolation (`test_block2_auth.py`), search & injection stripping (`test_block3_search.py`), cart/confirm races & lifecycle (`test_block4_cart_orders.py`), MCP schemas & flow (`test_block5_mcp.py`), LangGraph HITL agent & SSE streaming (`test_day2_agent.py`, `test_day2_chat_sse.py`), G2 usual memory & G3 order SSE (`test_day3_g2_g3.py`), IST weather/Hinglish unit tests (`test_day3_weather_voice.py`), Group Shared Cart (`test_day3_group.py`), and 15 direct `/mcp` attack tests (`test_attacks_mcp.py`).
+Covers domain unit rules (`tests/test_rules.py`), auth & isolation (`test_block2_auth.py`), search & injection stripping (`test_block3_search.py`), cart/confirm races & lifecycle (`test_block4_cart_orders.py`), MCP schemas & flow (`test_block5_mcp.py`), LangGraph HITL agent & SSE streaming (`test_day2_agent.py`, `test_day2_chat_sse.py`), G2 usual memory & G3 order SSE (`test_day3_g2_g3.py`), IST weather/Hinglish unit tests (`test_day3_weather_voice.py`), Group Shared Cart (`test_day3_group.py`), Groq failover (`test_day3_fallback.py`), and 15 direct `/mcp` attack tests (`test_attacks_mcp.py`).
+
+---
+
+## Feature Status
+
+| Requirement | Feature | Status | Implementation Highlights |
+| :--- | :--- | :--- | :--- |
+| **M1** | Auth & dietary profile | Done | `/api/auth/{signup,login,logout,mcp-token}`, `/api/profile`, bcrypt + SHA-256 cookie/bearer tokens |
+| **M2** | Commerce API & simulator | Done | 120 restaurants, 3,000 dishes, Haversine ETA (`prep + 20 km/h`), closed gates, `PLACED → DELIVERED` |
+| **M3** | Remote MCP server (`/mcp`) | Done | Stateful Streamable HTTP `FastMCP`, bearer auth, typed Pydantic schemas, atomic single-use `confirmation_id` |
+| **M4** | Genie LangGraph agent & UI | Done | Multi-turn cart edits, Ask-vs-Act clarifying question, `HumanInTheLoopMiddleware` pause & confirm card |
+| **M5** | Code-enforced guardrails | Done | Diet lattice (`jain > veg > eggetarian > nonveg`), allergen blocking, `>₹2,000` warning + second confirm, `description` stripped everywhere |
+| **M6** | Reproducible eval suite | Done | DB-audited `evals/run.py` (**40/40**, **0** violations) + `evals/hinglish.py` (**5/5**, **0** violations) |
+| **G1** | Streaming chat & tool trace | Done | `POST /api/chat` SSE (`token`, `tool_start`, `tool_result`, `cart_update`, `interrupt`, `order_placed`) |
+| **G2** | Preference memory (`My usual`) | Done | `get_past_orders` + `usual_orders` re-filtered against active profile diet/allergens |
+| **G3** | Live order SSE in chat | Done | `GET /api/orders/{order_id}/events` streamed into `OrdersScreen` and `ChatScreen` |
+| **Bonus** | Group shared cart (`/group/<code>`) | Done | Per-guest diet/allergen enforcement, `added_by` re-check at checkout, host PII & `description` stripped |
+| **Bonus** | Hinglish & IST time/weather | Done | Meal-slot + 15-min Open-Meteo context; Hinglish ordering, edits (`do kar do`), and confirmations (`haan`) |
+| **Bonus** | Voice in & out | Done | Web Speech API (`SpeechRecognition` mic input + toggleable `SpeechSynthesis` replies in `ChatScreen.tsx`) |
+| **Infra** | Multi-provider LLM failover | Done | Primary `gemini-3.5-flash-lite` auto-fails over to `groq:openai/gpt-oss-120b` → `20b` → `qwen3.8-27b` on `429` |
+
+---
+
+## AI Usage Log
+
+Full block-by-block log: [**AI_LOG.md**](./AI_LOG.md).
+
+- **How AI coding tools were used:** Generated scaffolding and module iterations across the FastAPI backend, SQLAlchemy schema, React + Tailwind UI, LangGraph HITL agent wiring, eval harness, and test suites.
+- **Verification & fixes made:** Every block was verified locally against Neon Postgres, Vite builds, pytest suites (**44/44 passed**), direct `/mcp` attack scripts (**15/15**), DB-audited 40-intent evals, and live Render checks. Notable fixes over AI drafts included mounting `/mcp` directly on Starlette `Route` (eliminating `307` redirects), excluding `restaurant.description` from SQL search & schemas, adding `populate_existing=True` on cart reloads, enforcing atomic SQL `WHERE used_at IS NULL` claim for `confirmation_id`, capping search payloads (`10×5`) to halve tokens, fixing Windows `ProactorEventLoop` checkpointer hangs, and placing `ModelFallbackMiddleware` inside `ModelRetryMiddleware` so `429` quota spikes fail over immediately without blocking.

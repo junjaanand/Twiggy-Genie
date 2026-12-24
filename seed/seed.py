@@ -5,10 +5,11 @@ from collections import defaultdict
 import json
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db import dispose_engine, get_session_factory, init_db
-from app.models import Dish, Restaurant
+from app.models import Dish, Profile, Restaurant, User
 from seed.categories import dish_category
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "twiggy_genie_v1"
@@ -128,7 +129,73 @@ async def seed_database() -> tuple[int, int]:
 
         await session.commit()
 
+    await seed_demo_users()
     return len(restaurant_rows), len(dish_rows)
+
+
+DEMO_TEST_ACCOUNTS = (
+    {
+        "id": "demo_veg_user",
+        "email": "demo.veg@example.com",
+        "password": "TwiggyDemo#2026",
+        "city": "Bengaluru",
+        "address": "Indiranagar, Bengaluru",
+        "diet": "veg",
+        "allergens": ["peanut"],
+        "budget": 500,
+    },
+    {
+        "id": "demo_jain_user",
+        "email": "demo.jain@example.com",
+        "password": "TwiggyDemo#2026",
+        "city": "Mumbai",
+        "address": "Bandra West, Mumbai",
+        "diet": "jain",
+        "allergens": ["tree_nut"],
+        "budget": 700,
+    },
+)
+
+
+async def seed_demo_users() -> int:
+    """Create fixed reviewer test logins idempotently without disturbing existing users."""
+    from app.auth_utils import hash_password
+
+    centroids = load_city_centroids_from_json()
+    factory = get_session_factory()
+    created = 0
+    async with factory() as session:
+        for acct in DEMO_TEST_ACCOUNTS:
+            existing = (
+                await session.execute(select(User).where(User.email == acct["email"]))
+            ).scalar_one_or_none()
+            if existing is not None:
+                continue
+            lat, lng = centroids.get(
+                acct["city"], DEFAULT_CITY_CENTROIDS[acct["city"]]
+            )
+            session.add(
+                User(
+                    id=acct["id"],
+                    email=acct["email"],
+                    password_hash=hash_password(acct["password"]),
+                )
+            )
+            session.add(
+                Profile(
+                    user_id=acct["id"],
+                    city=acct["city"],
+                    address=acct["address"],
+                    lat=lat,
+                    lng=lng,
+                    diet=acct["diet"],
+                    allergens=list(acct["allergens"]),
+                    budget=acct["budget"],
+                )
+            )
+            created += 1
+        await session.commit()
+    return created
 
 
 async def _cli() -> None:
